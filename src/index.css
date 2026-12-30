@@ -1,0 +1,225 @@
+/* SiYuan Python Runner Plugin Styles */
+
+.sy-py-runner-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.sy-py-runner-btn svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+  flex-shrink: 0;
+}
+
+.sy-py-runner-btn--run {
+  color: var(--b3-theme-primary, #4285f4);
+}
+
+.sy-py-runner-btn--run:hover {
+  background-color: var(--b3-theme-primary-lightest, rgba(66, 133, 244, 0.12));
+}
+
+.sy-py-runner-btn--running {
+  color: var(--b3-card-error-color, #d93025);
+}
+
+.sy-py-runner-btn--running:hover {
+  background-color: var(--b3-card-error-background, rgba(217, 48, 37, 0.12));
+}
+
+.sy-py-runner-btn--params {
+  opacity: 0.85;
+}
+
+.sy-py-runner-btn--params:hover {
+  opacity: 1;
+  color: var(--b3-theme-primary, #4285f4);
+}
+
+.sy-py-runner-btn--clear {
+  opacity: 0.78;
+}
+
+.sy-py-runner-btn--clear:hover {
+  opacity: 1;
+  color: var(--b3-card-error-color, #d93025);
+}
+
+.sy-py-runner-spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: sy-py-spin 0.75s linear infinite;
+}
+
+@keyframes sy-py-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sy-py-runner-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1;
+  padding: 2px 6px;
+  margin-right: 4px;
+  border-radius: 4px;
+  color: var(--b3-theme-on-surface-light, #666);
+  background-color: var(--b3-theme-surface, rgba(128, 128, 128, 0.1));
+  user-select: none;
+  white-space: nowrap;
+}
+
+/* Subtle accent on linked output blocks */
+.protyle-wysiwyg [custom-py-output-for] {
+  border-left-width: 3px;
+  border-left-style: solid;
+  border-left-color: var(--b3-theme-primary, #4285f4);
+}
+
+.protyle-wysiwyg [custom-py-output-status="error"] {
+  border-left-color: var(--b3-card-error-color, #d93025);
+}
+
+.protyle-wysiwyg [custom-py-output-status="stopped"] {
+  border-left-color: var(--b3-card-warning-color, #f29900);
+}
+
+/* Settings helper row */
+.sy-py-setting-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.sy-py-setting-row .b3-text-field {
+  flex: 1;
+}
+
+.sy-py-setting-test-result {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--b3-theme-on-surface-light, #666);
+  word-break: break-all;
+}
+
+.sy-py-setting-test-result--ok {
+  color: var(--b3-card-success-color, #188038);
+}
+
+.sy-py-setting-test-result--err {
+  color: var(--b3-card-error-color, #d93025);
+}
+
+/* Dialog styles for params & interactive input */
+.sy-py-dialog-body {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sy-py-dialog-hint {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--b3-theme-on-surface-light, #666);
+}
+
+.sy-py-dialog-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sy-py-dialog-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--b3-theme-on-background, inherit);
+}
+
+.sy-py-dialog-textarea {
+  font-family: var(--b3-font-family-code, monospace);
+  font-size: 12.5px;
+  line-height: 1.45;
+  min-height: 110px;
+  resize: vertical;
+}
+
+.sy-py-dialog-code-input {
+  font-family: var(--b3-font-family-code, monospace);
+  font-size: 13px;
+}
+
+.sy-py-dialog-preview {
+  max-height: 240px;
+  overflow: auto;
+  padding: 10px 12px;
+  margin: 0;
+  border-radius: 6px;
+  border: 1px solid var(--b3-border-color, rgba(128, 128, 128, 0.25));
+  background: var(--b3-theme-surface, rgba(128, 128, 128, 0.08));
+  font-family: var(--b3-font-family-code, monospace);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.sy-py-dialog-prompt {
+  font-family: var(--b3-font-family-code, monospace);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--b3-theme-primary, #4285f4);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.sy-py-dialog-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--b3-theme-on-surface, inherit);
+  cursor: pointer;
+  user-select: none;
+}
+
+.sy-py-dialog-error {
+  font-size: 12px;
+  color: var(--b3-card-error-color, #d93025);
+  min-height: 16px;
+}
+
+.sy-py-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 20px 16px;
+  border-top: 1px solid var(--b3-border-color, rgba(128, 128, 128, 0.16));
+}
+
+.sy-py-dialog-footer--split {
+  justify-content: space-between;
+}
+
+.sy-py-dialog-footer-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
