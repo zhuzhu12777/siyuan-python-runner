@@ -189,7 +189,7 @@ def test_package_structure() -> str:
 
     manifest = json.loads((DIST / "plugin.json").read_text(encoding="utf-8"))
     assert manifest["name"] == "siyuan-python-runner"
-    assert manifest["version"] == "1.5.3"
+    assert manifest["version"] == "1.5.4"
     assert "docker" in manifest["backends"] and "windows" in manifest["backends"]
     assert "browser-desktop" in manifest["frontends"] and "desktop" in manifest["frontends"]
 
@@ -213,7 +213,7 @@ def test_package_structure() -> str:
     assert 'hostRequire("siyuan")' in js_text
     for mod in ('"./languages"', '"./params"', '"./dialogs"', '"./engine_js_worker"', '"./engine_generic_local"'):
         assert mod in js_text, f"Missing bundled module {mod}"
-    print("[PASS] Package structure, manifest (v1.5.3), i18n, PNG assets, and JS syntax check")
+    print("[PASS] Package structure, manifest (v1.5.4), i18n, PNG assets, and JS syntax check")
     return js_text
 
 

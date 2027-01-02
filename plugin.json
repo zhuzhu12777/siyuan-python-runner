@@ -2,7 +2,7 @@
   "name": "siyuan-python-runner",
   "author": "zhuzhu12777",
   "url": "https://github.com/zhuzhu12777/siyuan-python-runner",
-  "version": "1.5.3",
+  "version": "1.5.4",
   "minAppVersion": "2.9.0",
   "backends": [
     "windows",
