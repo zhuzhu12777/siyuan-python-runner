@@ -1,7 +1,7 @@
 dist/
 package.zip
-test_cases/
 __pycache__/
 *.pyc
+*.exe
 .DS_Store
 Thumbs.db
