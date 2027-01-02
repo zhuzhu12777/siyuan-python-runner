@@ -193,11 +193,16 @@ def build() -> None:
         if src_doc.exists():
             shutil.copy2(src_doc, DIST_DIR / doc)
 
-    # 3. Generate icon.png and preview.png
-    generate_icon_png(DIST_DIR / "icon.png", size=160)
-    generate_preview_png(DIST_DIR / "preview.png", width=640, height=400)
-    shutil.copy2(DIST_DIR / "icon.png", ROOT / "icon.png")
-    shutil.copy2(DIST_DIR / "preview.png", ROOT / "preview.png")
+    # 3. Preserve custom icon.png / preview.png at repo root; generate fallback only if absent
+    root_icon = ROOT / "icon.png"
+    if not root_icon.exists():
+        generate_icon_png(root_icon, size=160)
+    shutil.copy2(root_icon, DIST_DIR / "icon.png")
+
+    root_preview = ROOT / "preview.png"
+    if not root_preview.exists():
+        generate_preview_png(root_preview, width=640, height=400)
+    shutil.copy2(root_preview, DIST_DIR / "preview.png")
 
     # 4. Create package.zip (files at zip root per SiYuan spec)
     if PACKAGE_ZIP.exists():

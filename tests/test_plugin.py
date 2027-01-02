@@ -189,7 +189,7 @@ def test_package_structure() -> str:
 
     manifest = json.loads((DIST / "plugin.json").read_text(encoding="utf-8"))
     assert manifest["name"] == "siyuan-python-runner"
-    assert manifest["version"] == "1.5.0"
+    assert manifest["version"] == "1.5.3"
     assert "docker" in manifest["backends"] and "windows" in manifest["backends"]
     assert "browser-desktop" in manifest["frontends"] and "desktop" in manifest["frontends"]
 
@@ -197,9 +197,10 @@ def test_package_structure() -> str:
     en = json.loads((DIST / "i18n/en_US.json").read_text(encoding="utf-8"))
     assert set(zh.keys()) == set(en.keys()), "i18n keys mismatch between zh_CN and en_US"
 
-    for png_name in ("icon.png", "preview.png"):
-        header = (DIST / png_name).read_bytes()[:8]
-        assert header == b"\x89PNG\r\n\x1a\n", f"Invalid PNG header in {png_name}"
+    for png_name, max_bytes in (("icon.png", 64 * 1024), ("preview.png", 512 * 1024)):
+        raw_png = (DIST / png_name).read_bytes()
+        assert raw_png[:8] == b"\x89PNG\r\n\x1a\n", f"Invalid PNG header in {png_name}"
+        assert len(raw_png) <= max_bytes, f"{png_name} exceeds bazaar size limit ({len(raw_png)} > {max_bytes})"
 
     assert PACKAGE_ZIP.exists(), "package.zip not found"
     with zipfile.ZipFile(PACKAGE_ZIP, "r") as zf:
@@ -212,7 +213,7 @@ def test_package_structure() -> str:
     assert 'hostRequire("siyuan")' in js_text
     for mod in ('"./languages"', '"./params"', '"./dialogs"', '"./engine_js_worker"', '"./engine_generic_local"'):
         assert mod in js_text, f"Missing bundled module {mod}"
-    print("[PASS] Package structure, manifest (v1.5.0), i18n, PNG assets, and JS syntax check")
+    print("[PASS] Package structure, manifest (v1.5.3), i18n, PNG assets, and JS syntax check")
     return js_text
 
 
