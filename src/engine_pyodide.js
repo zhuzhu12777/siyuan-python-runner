@@ -11,8 +11,21 @@ let workerState = {
 
 let mainThreadState = {
   url: null,
-  pyodidePromise: null
+  pyodidePromise: null,
+  loadedFontUrl: null,
+  loadedFontPath: ""
 };
+
+function codeNeedsCjkFont(code, config) {
+  if (!config || !config.capturePlots) return false;
+  if (!config.pyodideFontUrl || !String(config.pyodideFontUrl).trim()) return false;
+  if (!/\b(matplotlib|pyplot|pylab|seaborn|plt)\b/.test(code || "")) return false;
+  return /[\u3400-\u9FFF\uF900-\uFAFF]/.test(code || "");
+}
+
+function fontVirtualPathForUrl(url) {
+  return /\.ttf(?:[?#]|$)/i.test(url || "") ? "/tmp/sy_cjk_font.ttf" : "/tmp/sy_cjk_font.otf";
+}
 
 function base64ToUint8Array(b64) {
   const binary = atob(b64);
@@ -36,6 +49,8 @@ function buildWorkerSource(pyodideUrl) {
     const PYODIDE_URL = ${urlJson};
     const RUNNER_PY = ${runnerJson};
     let pyodide = null;
+    let loadedFontUrl = null;
+    let loadedFontPath = "";
 
     async function ensurePyodide() {
       if (pyodide) return pyodide;
@@ -44,6 +59,24 @@ function buildWorkerSource(pyodideUrl) {
       pyodide = await loadPyodide({ indexURL: PYODIDE_URL });
       await pyodide.runPythonAsync(RUNNER_PY);
       return pyodide;
+    }
+
+    async function ensureCjkFont(py, fontUrl) {
+      if (!fontUrl) return "";
+      if (loadedFontUrl === fontUrl && loadedFontPath) return loadedFontPath;
+      try {
+        self.postMessage({ type: "status", status: "font" });
+        const resp = await fetch(fontUrl);
+        if (!resp.ok) return "";
+        const buf = await resp.arrayBuffer();
+        const vpath = /\\.ttf(?:[?#]|$)/i.test(fontUrl) ? "/tmp/sy_cjk_font.ttf" : "/tmp/sy_cjk_font.otf";
+        py.FS.writeFile(vpath, new Uint8Array(buf));
+        loadedFontUrl = fontUrl;
+        loadedFontPath = vpath;
+        return vpath;
+      } catch (_) {
+        return "";
+      }
     }
 
     self.onmessage = async (event) => {
@@ -67,9 +100,15 @@ function buildWorkerSource(pyodideUrl) {
           } catch (_) {
             // Let Python raise standard ModuleNotFoundError if package is unavailable
           }
+          let optsObj = {};
+          try { optsObj = JSON.parse(msg.optionsJson || "{}"); } catch (_) {}
+          if (msg.cjkFontUrl) {
+            const fp = await ensureCjkFont(py, msg.cjkFontUrl);
+            if (fp) optsObj.cjkFontPath = fp;
+          }
           self.postMessage({ type: "status", status: "running" });
           py.globals.set("_sy_user_code", msg.code);
-          py.globals.set("_sy_options_json", msg.optionsJson || "{}");
+          py.globals.set("_sy_options_json", JSON.stringify(optsObj));
           const rawJson = await py.runPythonAsync("_sy_run_code(_sy_user_code, _sy_options_json, None)");
           self.postMessage({ type: "result", id: msg.id, payload: JSON.parse(rawJson) });
         } catch (err) {
@@ -222,8 +261,11 @@ async function runViaWorker(code, config, options) {
 
     const onMessage = (ev) => {
       const data = ev.data || {};
-      if (data.type === "status" && opts.onStatus) {
-        opts.onStatus(data.status);
+      if (data.type === "status") {
+        if (data.status === "running") {
+          startExecTimer();
+        }
+        if (opts.onStatus) opts.onStatus(data.status);
       } else if (data.type === "result" && data.id === runId) {
         finish(data.payload || { stdout: "", stderr: "", images: [], exitCode: 1 });
       }
@@ -246,11 +288,21 @@ async function runViaWorker(code, config, options) {
     };
 
     const timeoutMs = (config.timeoutSec || 30) * 1000;
-    const timer = setTimeout(() => {
+    // Allow generous time for initial package/font downloads, then enforce exact timeoutSec once code starts running
+    let timer = setTimeout(() => {
       timedOut = true;
       terminateWorker();
       finish({ stdout: "", stderr: "", images: [], exitCode: 124 });
-    }, timeoutMs);
+    }, Math.max(timeoutMs, 180000));
+
+    const startExecTimer = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timedOut = true;
+        terminateWorker();
+        finish({ stdout: "", stderr: "", images: [], exitCode: 124 });
+      }, timeoutMs);
+    };
 
     if (opts.signal) {
       if (opts.signal.aborted) {
@@ -266,6 +318,7 @@ async function runViaWorker(code, config, options) {
       type: "run",
       id: runId,
       code,
+      cjkFontUrl: codeNeedsCjkFont(code, config) ? config.pyodideFontUrl : "",
       optionsJson: buildRunnerOptionsJson(config, opts)
     });
   });
@@ -352,6 +405,27 @@ async function runViaMainThread(code, config, options) {
     await py.loadPackagesFromImports(code);
   } catch (_) {}
 
+  let cjkFontPath = "";
+  if (codeNeedsCjkFont(code, config)) {
+    const fontUrl = config.pyodideFontUrl;
+    if (mainThreadState.loadedFontUrl === fontUrl && mainThreadState.loadedFontPath) {
+      cjkFontPath = mainThreadState.loadedFontPath;
+    } else {
+      try {
+        if (opts.onStatus) opts.onStatus("font");
+        const resp = await fetch(fontUrl);
+        if (resp.ok) {
+          const buf = await resp.arrayBuffer();
+          const vpath = fontVirtualPathForUrl(fontUrl);
+          py.FS.writeFile(vpath, new Uint8Array(buf));
+          mainThreadState.loadedFontUrl = fontUrl;
+          mainThreadState.loadedFontPath = vpath;
+          cjkFontPath = vpath;
+        }
+      } catch (_) {}
+    }
+  }
+
   if (opts.onStatus) opts.onStatus("running");
 
   const promptBridge = (promptText, stdoutSoFar) => {
@@ -375,8 +449,10 @@ async function runViaMainThread(code, config, options) {
     return JSON.stringify({ action: "value", value: val });
   };
 
+  const runOptsObj = JSON.parse(buildRunnerOptionsJson(config, opts));
+  if (cjkFontPath) runOptsObj.cjkFontPath = cjkFontPath;
   py.globals.set("_sy_user_code", code);
-  py.globals.set("_sy_options_json", buildRunnerOptionsJson(config, opts));
+  py.globals.set("_sy_options_json", JSON.stringify(runOptsObj));
   py.globals.set("_sy_prompt_cb", promptBridge);
 
   let rawJson;

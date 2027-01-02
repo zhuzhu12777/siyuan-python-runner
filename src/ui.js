@@ -466,6 +466,8 @@ class PythonCodeBlockController {
         this.updateButtonVisual(currentEl, "running", this.i18n.loadingPyodide, langSpec);
       } else if (phase === "packages") {
         this.updateButtonVisual(currentEl, "running", this.i18n.installingPackages, langSpec);
+      } else if (phase === "font") {
+        this.updateButtonVisual(currentEl, "running", this.i18n.loadingFont || this.i18n.loadingPyodide, langSpec);
       } else if (phase === "compiling") {
         this.updateButtonVisual(currentEl, "running", this.i18n.compiling, langSpec);
       } else if (phase === "waiting_input") {

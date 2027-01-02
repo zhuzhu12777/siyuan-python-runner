@@ -11,6 +11,7 @@ const DEFAULT_CONFIG = {
   workDir: "",
   timeoutSec: 30,
   pyodideUrl: "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/",
+  pyodideFontUrl: "https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@main/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf",
   outputStyle: "callout", // "callout" | "blockquote" | "code"
   stdoutFormat: "auto", // "auto" | "markdown" | "code"
   showMeta: true,
@@ -56,6 +57,9 @@ function normalizeConfig(raw) {
     : DEFAULT_CONFIG.pyodideUrl;
   if (!pyUrl.endsWith("/")) pyUrl += "/";
   cfg.pyodideUrl = pyUrl;
+  cfg.pyodideFontUrl = typeof cfg.pyodideFontUrl === "string"
+    ? cfg.pyodideFontUrl.trim()
+    : DEFAULT_CONFIG.pyodideFontUrl;
   cfg.showMeta = cfg.showMeta !== false;
   cfg.hideInputEcho = cfg.hideInputEcho === true;
   cfg.capturePlots = cfg.capturePlots !== false;

@@ -1,10 +1,14 @@
 # 更新日志
 
-## [v1.4.1] - 2027-01-02
+## [v1.5.0] - 2027-01-02
+
+### 网页 / Docker 端专项修复与体验优化
+- **修复 Pyodide Matplotlib 中文乱码与字形缺失警告**：在网页 / Docker 端运行含中文的 Matplotlib 绘图代码时，自动按需拉取并缓存 `NotoSansSC-Regular.otf` 字体至 Pyodide 虚拟文件系统并注册给 `matplotlib.font_manager`（支持在设置页自定义字体 URL 或留空关闭），同时关闭 `axes.unicode_minus` 避免负号乱码；下载依赖包与字体期间不扣减脚本执行超时计时。
+- **修复 JS 沙箱（Worker）未等待异步定时器提前退出的问题**：在沙箱内追踪活跃的 `setTimeout` / `clearTimeout` 与微任务队列，使 `async function main();` 等未显式 `await` 的异步脚本能够像 Node.js 一样完整输出后再结束。
 
 ### 文档与元信息统一中文化
-- `README.md`、`plugin.json` 的默认名称与简介（About）统一使用简体中文，移除冗余的 `README_zh_CN.md`。
-- 新增中文更新日志 `CHANGELOG.md`，并调整 GitHub Actions 自动发版工作流优先提取 `CHANGELOG.md` 中的中文发布说明。
+- `README.md`、`plugin.json` 默认名称与简介（About）统一使用简体中文，移除冗余的 `README_zh_CN.md`。
+- 新增中文更新日志 `CHANGELOG.md`，并更新 GitHub Actions 自动发版工作流优先提取中文更新说明。
 
 ## [v1.4.0] - 2027-01-02
 

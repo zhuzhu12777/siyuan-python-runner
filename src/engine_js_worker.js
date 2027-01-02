@@ -44,23 +44,86 @@ function buildJsWorkerSource() {
         }
       };
 
+      // Track pending setTimeout timers so un-awaited async functions (e.g. main();)
+      // finish just like Node.js before the worker posts output and exits.
+      const nativeSetTimeout = self.setTimeout.bind(self);
+      const nativeClearTimeout = self.clearTimeout.bind(self);
+      const activeTimers = new Set();
+      let idleResolver = null;
+      let exitCode = 0;
+
+      const checkIdle = () => {
+        if (activeTimers.size === 0 && idleResolver) {
+          const r = idleResolver;
+          idleResolver = null;
+          r();
+        }
+      };
+
+      self.setTimeout = (fn, delay, ...cbArgs) => {
+        const id = nativeSetTimeout(() => {
+          activeTimers.delete(id);
+          try {
+            if (typeof fn === "function") {
+              const res = fn(...cbArgs);
+              if (res && typeof res.then === "function") {
+                res.catch((e) => {
+                  exitCode = 1;
+                  pushErr(e && e.stack ? e.stack : String(e));
+                });
+              }
+            }
+          } catch (e) {
+            exitCode = 1;
+            pushErr(e && e.stack ? e.stack : String(e));
+          } finally {
+            Promise.resolve().then(() => nativeSetTimeout(checkIdle, 0));
+          }
+        }, delay);
+        activeTimers.add(id);
+        return id;
+      };
+
+      self.clearTimeout = (id) => {
+        activeTimers.delete(id);
+        nativeClearTimeout(id);
+        checkIdle();
+      };
+
+      const onUnhandledRejection = (ev) => {
+        exitCode = 1;
+        const reason = ev && ev.reason;
+        pushErr(reason && reason.stack ? reason.stack : String(reason));
+      };
+      self.addEventListener("unhandledrejection", onUnhandledRejection);
+
       const readline = () => (stdinQueue.length > 0 ? stdinQueue.shift() : "");
       const processShim = {
         argv: ["js-sandbox", "<siyuan-js>"].concat(userArgs),
         env: {}
       };
 
-      let exitCode = 0;
       try {
         const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
         const fn = new AsyncFunction("console", "args", "process", "stdinLines", "readline", msg.code || "");
         const ret = await fn(customConsole, userArgs, processShim, stdinQueue.slice(), readline);
+        // Drain pending setTimeout callbacks & microtasks
+        while (activeTimers.size > 0) {
+          await new Promise((resolve) => {
+            idleResolver = resolve;
+          });
+          await new Promise((resolve) => nativeSetTimeout(resolve, 0));
+        }
+        // One extra macrotask turn for trailing Promise .then() chains
+        await new Promise((resolve) => nativeSetTimeout(resolve, 0));
         if (ret !== undefined && out.length === 0) {
           pushOut(ret);
         }
       } catch (e) {
         exitCode = 1;
         pushErr(e && e.stack ? e.stack : String(e));
+      } finally {
+        self.removeEventListener("unhandledrejection", onUnhandledRejection);
       }
 
       self.postMessage({
@@ -190,11 +253,64 @@ async function runJsViaMainThread(code, opts) {
     env: {}
   };
 
+  const nativeSetTimeout = window.setTimeout.bind(window);
+  const nativeClearTimeout = window.clearTimeout.bind(window);
+  const activeTimers = new Set();
+  let idleResolver = null;
+  const checkIdle = () => {
+    if (activeTimers.size === 0 && idleResolver) {
+      const r = idleResolver;
+      idleResolver = null;
+      r();
+    }
+  };
+  const trackedSetTimeout = (fn, delay, ...cbArgs) => {
+    const id = nativeSetTimeout(() => {
+      activeTimers.delete(id);
+      try {
+        if (typeof fn === "function") fn(...cbArgs);
+      } catch (e) {
+        pushErr(e && e.stack ? e.stack : String(e));
+      } finally {
+        Promise.resolve().then(() => nativeSetTimeout(checkIdle, 0));
+      }
+    }, delay);
+    activeTimers.add(id);
+    return id;
+  };
+  const trackedClearTimeout = (id) => {
+    activeTimers.delete(id);
+    nativeClearTimeout(id);
+    checkIdle();
+  };
+
   let exitCode = 0;
   try {
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-    const fn = new AsyncFunction("console", "args", "process", "stdinLines", "readline", code || "");
-    const ret = await fn(customConsole, userArgs, processShim, stdinQueue.slice(), readline);
+    const fn = new AsyncFunction(
+      "console",
+      "args",
+      "process",
+      "stdinLines",
+      "readline",
+      "setTimeout",
+      "clearTimeout",
+      code || ""
+    );
+    const ret = await fn(
+      customConsole,
+      userArgs,
+      processShim,
+      stdinQueue.slice(),
+      readline,
+      trackedSetTimeout,
+      trackedClearTimeout
+    );
+    while (activeTimers.size > 0) {
+      await new Promise((resolve) => { idleResolver = resolve; });
+      await new Promise((resolve) => nativeSetTimeout(resolve, 0));
+    }
+    await new Promise((resolve) => nativeSetTimeout(resolve, 0));
     if (ret !== undefined && out.length === 0) {
       pushOut(ret);
     }

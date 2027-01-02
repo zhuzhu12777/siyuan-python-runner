@@ -22,6 +22,7 @@ function createPluginSetting(plugin) {
         workDir: refs.workDir.value,
         timeoutSec: Number(refs.timeoutSec.value),
         pyodideUrl: refs.pyodideUrl.value,
+        pyodideFontUrl: refs.pyodideFontUrl.value,
         outputStyle: refs.outputStyle.value,
         stdoutFormat: refs.stdoutFormat.value,
         showMeta: refs.showMeta.checked,
@@ -154,6 +155,20 @@ function createPluginSetting(plugin) {
       input.className = "b3-text-field fn__size200";
       input.value = plugin.config.pyodideUrl;
       refs.pyodideUrl = input;
+      return input;
+    }
+  });
+
+  // 5b. Pyodide CJK font URL
+  setting.addItem({
+    title: i18n.settingsPyodideFontUrl,
+    description: i18n.settingsPyodideFontUrlDesc,
+    createActionElement: () => {
+      const input = document.createElement("input");
+      input.type = "text";
+      input.className = "b3-text-field fn__size200";
+      input.value = plugin.config.pyodideFontUrl || "";
+      refs.pyodideFontUrl = input;
       return input;
     }
   });
@@ -316,6 +331,7 @@ function createPluginSetting(plugin) {
     if (refs.workDir) refs.workDir.value = plugin.config.workDir;
     if (refs.timeoutSec) refs.timeoutSec.value = String(plugin.config.timeoutSec);
     if (refs.pyodideUrl) refs.pyodideUrl.value = plugin.config.pyodideUrl;
+    if (refs.pyodideFontUrl) refs.pyodideFontUrl.value = plugin.config.pyodideFontUrl || "";
     if (refs.outputStyle) refs.outputStyle.value = plugin.config.outputStyle;
     if (refs.stdoutFormat) refs.stdoutFormat.value = plugin.config.stdoutFormat;
     if (refs.showMeta) refs.showMeta.checked = !!plugin.config.showMeta;
