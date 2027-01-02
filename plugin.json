@@ -2,7 +2,7 @@
   "name": "siyuan-python-runner",
   "author": "zhuzhu12777",
   "url": "https://github.com/zhuzhu12777/siyuan-python-runner",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "minAppVersion": "2.9.0",
   "backends": [
     "windows",
@@ -21,16 +21,15 @@
     "mobile"
   ],
   "displayName": {
-    "default": "Python & Code Runner",
+    "default": "Python / 多语言代码运行器",
     "zh_CN": "Python / 多语言代码运行器"
   },
   "description": {
-    "default": "Execute Python (Local + Pyodide WASM, Matplotlib plots, live input) and multi-language code blocks (JS/TS, Shell, C/C++, Go, Rust, Java, Ruby, PHP, Lua, Perl, R, plus custom commands) directly in SiYuan Note with persistent in-place outputs.",
+    "default": "在思源笔记中直接运行 Python（桌面本机 + 网页 Pyodide、Matplotlib 嵌图、实时交互）及多语言代码块（JS/TS、Shell、C/C++、Go、Rust、Java、Ruby、PHP、Lua、Perl、R 与自定义命令），支持下方结果块原地更新与原生 Markdown 渲染。",
     "zh_CN": "在思源笔记中直接运行 Python（桌面本机 + 网页 Pyodide、Matplotlib 嵌图、实时交互）及多语言代码块（JS/TS、Shell、C/C++、Go、Rust、Java、Ruby、PHP、Lua、Perl、R 与自定义命令），支持下方结果块原地更新与原生 Markdown 渲染。"
   },
   "readme": {
-    "default": "README.md",
-    "zh_CN": "README_zh_CN.md"
+    "default": "README.md"
   },
   "keywords": [
     "python",

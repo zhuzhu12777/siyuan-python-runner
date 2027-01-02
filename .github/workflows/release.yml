@@ -26,9 +26,27 @@ jobs:
           python3 scripts/build.py
           python3 tests/test_plugin.py
 
+      - name: Extract Chinese release notes from CHANGELOG.md
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+
+          tag = os.environ.get("GITHUB_REF_NAME", "")
+          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8") if Path("CHANGELOG.md").exists() else ""
+          pattern = re.compile(rf"^## \[{re.escape(tag)}\][^\n]*\n([\s\S]*?)(?=^## \[|\Z)", re.MULTILINE)
+          m = pattern.search(changelog)
+          if m:
+              body = f"## {tag} 更新内容\n\n" + m.group(1).strip() + "\n"
+          else:
+              body = f"## {tag} 更新内容\n\n详见仓库中的 [CHANGELOG.md](./CHANGELOG.md)。\n"
+          Path("/tmp/release_notes.md").write_text(body, encoding="utf-8")
+          PY
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: package.zip
-          generate_release_notes: true
+          body_path: /tmp/release_notes.md

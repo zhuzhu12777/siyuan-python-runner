@@ -188,7 +188,7 @@ def build() -> None:
     shutil.copy2(SRC_DIR / "index.css", DIST_DIR / "index.css")
     shutil.copy2(ROOT / "plugin.json", DIST_DIR / "plugin.json")
     shutil.copytree(ROOT / "i18n", DIST_DIR / "i18n")
-    for doc in ("README.md", "README_zh_CN.md", "LICENSE"):
+    for doc in ("README.md", "CHANGELOG.md", "LICENSE"):
         src_doc = ROOT / doc
         if src_doc.exists():
             shutil.copy2(src_doc, DIST_DIR / doc)
