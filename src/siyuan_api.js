@@ -280,7 +280,18 @@ function buildOutputSpec(result, uploadedAssets, uploadErrors, config, i18n) {
       : result.ok
       ? i18n.statusOk
       : i18n.statusError;
-    const engineLabel = result.engine === "local" ? i18n.engineLocal : i18n.enginePyodide;
+    const langLabel = result.langLabel || "Python";
+    let engineLabel;
+    if (result.engine === "local") {
+      engineLabel = i18n.engineLocal;
+    } else if (result.engine === "pyodide") {
+      engineLabel = i18n.enginePyodide;
+    } else if (result.engine === "js-worker") {
+      engineLabel = i18n.engineJsWorker || "JS Sandbox";
+    } else {
+      engineLabel = (i18n.engineLocalLang || "Local {lang}").replace("{lang}", langLabel);
+    }
+    const titleText = (i18n.outputTitleLang || "{lang} Output").replace("{lang}", langLabel);
     const secStr = ((result.durationMs || 0) / 1000).toFixed(2) + "s";
     const timeStr = formatTimestamp(new Date());
     const argsBadge =
@@ -293,7 +304,7 @@ function buildOutputSpec(result, uploadedAssets, uploadErrors, config, i18n) {
         "**" +
         statusIcon +
         " " +
-        i18n.outputTitle +
+        titleText +
         "** · `" +
         engineLabel +
         "` · `" +

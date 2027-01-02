@@ -16,11 +16,14 @@ PACKAGE_ZIP = ROOT / "package.zip"
 
 MODULE_ORDER = [
     "./constants",
+    "./languages",
     "./params",
     "./dialogs",
     "./wrapper_py",
     "./engine_local",
     "./engine_pyodide",
+    "./engine_js_worker",
+    "./engine_generic_local",
     "./siyuan_api",
     "./settings",
     "./ui",

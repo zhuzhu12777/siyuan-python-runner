@@ -1,7 +1,10 @@
 const { showMessage } = require("siyuan");
-const { PYTHON_LANGS, SVG_PLAY, SVG_STOP, SVG_PARAMS, SVG_TRASH } = require("./constants");
+const { SVG_PLAY, SVG_STOP, SVG_PARAMS, SVG_TRASH } = require("./constants");
+const { resolveLanguageSpec } = require("./languages");
 const { isLocalPythonAvailable, runLocalPython } = require("./engine_local");
 const { runPyodide } = require("./engine_pyodide");
+const { runJsSandbox } = require("./engine_js_worker");
+const { runGenericLocal, pickFirstAvailableTemplate } = require("./engine_generic_local");
 const { parseDirectives, upsertDirectivesInCode, detectInputHints } = require("./params");
 const { openParamsDialog, openMissingArgsDialog, openLiveInputDialog } = require("./dialogs");
 const {
@@ -32,14 +35,14 @@ class PythonCodeBlockController {
     return this.plugin.config;
   }
 
-  isPythonCodeBlock(codeBlockEl) {
+  getCodeBlockLangSpec(codeBlockEl) {
     if (!codeBlockEl || !codeBlockEl.classList || !codeBlockEl.classList.contains("code-block")) {
-      return false;
+      return null;
     }
     const langEl = codeBlockEl.querySelector(".protyle-action .protyle-action__language");
-    if (!langEl) return false;
+    if (!langEl) return null;
     const lang = (langEl.textContent || "").trim().toLowerCase();
-    return PYTHON_LANGS.has(lang);
+    return resolveLanguageSpec(lang, this.config);
   }
 
   removeInjectedControls(codeBlockEl) {
@@ -47,7 +50,14 @@ class PythonCodeBlockController {
     injected.forEach((el) => el.remove());
   }
 
-  updateButtonVisual(codeBlockEl, state, statusText) {
+  formatRunTooltip(langSpec) {
+    if (langSpec && langSpec.label && this.i18n.runLang) {
+      return this.i18n.runLang.replace("{lang}", langSpec.label);
+    }
+    return this.i18n.run;
+  }
+
+  updateButtonVisual(codeBlockEl, state, statusText, langSpec) {
     if (!codeBlockEl) return;
     const runBtn = codeBlockEl.querySelector('[data-sy-py-control="run"]');
     const badge = codeBlockEl.querySelector('[data-sy-py-control="badge"]');
@@ -69,9 +79,10 @@ class PythonCodeBlockController {
         badge.appendChild(label);
       }
     } else {
+      const spec = langSpec || this.getCodeBlockLangSpec(codeBlockEl);
       runBtn.classList.remove("sy-py-runner-btn--running");
       runBtn.classList.add("sy-py-runner-btn--run");
-      runBtn.setAttribute("aria-label", this.i18n.run);
+      runBtn.setAttribute("aria-label", this.formatRunTooltip(spec));
       runBtn.innerHTML = SVG_PLAY;
       if (badge) {
         badge.style.display = "none";
@@ -82,10 +93,10 @@ class PythonCodeBlockController {
 
   enhanceCodeBlock(codeBlockEl) {
     if (!codeBlockEl || !codeBlockEl.isConnected) return;
-    const isPy = this.isPythonCodeBlock(codeBlockEl);
+    const langSpec = this.getCodeBlockLangSpec(codeBlockEl);
     const existingRun = codeBlockEl.querySelector('[data-sy-py-control="run"]');
 
-    if (!isPy) {
+    if (!langSpec) {
       if (existingRun) {
         this.removeInjectedControls(codeBlockEl);
       }
@@ -97,7 +108,7 @@ class PythonCodeBlockController {
 
     if (existingRun) {
       const isRunning = this.runningTasks.has(blockId);
-      this.updateButtonVisual(codeBlockEl, isRunning ? "running" : "idle");
+      this.updateButtonVisual(codeBlockEl, isRunning ? "running" : "idle", null, langSpec);
       return;
     }
 
@@ -114,7 +125,7 @@ class PythonCodeBlockController {
     runBtn.className = "protyle-icon b3-tooltips__nw b3-tooltips sy-py-runner-btn sy-py-runner-btn--run";
     runBtn.setAttribute("data-sy-py-control", "run");
     runBtn.setAttribute("contenteditable", "false");
-    runBtn.setAttribute("aria-label", this.i18n.run);
+    runBtn.setAttribute("aria-label", this.formatRunTooltip(langSpec));
     runBtn.innerHTML = SVG_PLAY;
 
     const paramsBtn = document.createElement("span");
@@ -171,7 +182,7 @@ class PythonCodeBlockController {
     }
 
     if (this.runningTasks.has(blockId)) {
-      this.updateButtonVisual(codeBlockEl, "running");
+      this.updateButtonVisual(codeBlockEl, "running", null, langSpec);
     }
   }
 
@@ -246,7 +257,7 @@ class PythonCodeBlockController {
     document.querySelectorAll("[data-sy-py-control]").forEach((el) => el.remove());
   }
 
-  resolveExecutionEngine() {
+  resolvePythonEngine() {
     const mode = this.config.engineMode || "auto";
     const localOk = isLocalPythonAvailable();
     if (mode === "local") {
@@ -261,9 +272,26 @@ class PythonCodeBlockController {
     return localOk ? "local" : "pyodide";
   }
 
+  async resolveJsEngine(langSpec) {
+    if (!isLocalPythonAvailable()) {
+      return "js-worker";
+    }
+    try {
+      const nodeRequire =
+        (typeof window !== "undefined" && typeof window.require === "function" && window.require) ||
+        (typeof globalThis !== "undefined" && typeof globalThis.require === "function" && globalThis.require);
+      const cp = nodeRequire && nodeRequire("child_process");
+      if (cp && (await pickFirstAvailableTemplate(cp, langSpec.runCandidates))) {
+        return "local-generic";
+      }
+    } catch (_) {}
+    return "js-worker";
+  }
+
   async handleConfigureParams(codeBlockEl) {
     const blockId = codeBlockEl && codeBlockEl.getAttribute("data-node-id");
-    if (!blockId) return;
+    const langSpec = this.getCodeBlockLangSpec(codeBlockEl);
+    if (!blockId || !langSpec) return;
 
     const code = await getCodeBlockSource(codeBlockEl, blockId);
     const directives = parseDirectives(code);
@@ -279,6 +307,7 @@ class PythonCodeBlockController {
     }
 
     const updatedCode = upsertDirectivesInCode(code, {
+      commentPrefix: langSpec.commentPrefix || "#",
       updateArgs: true,
       argsRaw: dialogRes.argsRaw,
       updateStdin: true,
@@ -295,7 +324,7 @@ class PythonCodeBlockController {
 
     const latestEl =
       document.querySelector('.protyle-wysiwyg .code-block[data-node-id="' + blockId + '"]') || codeBlockEl;
-    await this.executeCodeBlock(latestEl, blockId, updatedCode, {
+    await this.executeCodeBlock(latestEl, blockId, updatedCode, langSpec, {
       skipMissingArgsPrompt: true,
       overrideArgsRaw: dialogRes.argsRaw,
       overrideArgsList: dialogRes.argsList,
@@ -307,7 +336,8 @@ class PythonCodeBlockController {
 
   async handleRunOrStop(codeBlockEl) {
     const blockId = codeBlockEl && codeBlockEl.getAttribute("data-node-id");
-    if (!blockId) return;
+    const langSpec = this.getCodeBlockLangSpec(codeBlockEl);
+    if (!blockId || !langSpec) return;
 
     const now = Date.now();
     const last = this.lastTriggerAt.get(blockId) || 0;
@@ -329,10 +359,10 @@ class PythonCodeBlockController {
       return;
     }
 
-    await this.executeCodeBlock(codeBlockEl, blockId, code, {});
+    await this.executeCodeBlock(codeBlockEl, blockId, code, langSpec, {});
   }
 
-  async executeCodeBlock(codeBlockEl, blockId, initialCode, runOpts) {
+  async executeCodeBlock(codeBlockEl, blockId, initialCode, langSpec, runOpts) {
     let code = initialCode;
     const directives = parseDirectives(code);
     if (directives.argsError && !runOpts.overrideArgsList) {
@@ -340,7 +370,7 @@ class PythonCodeBlockController {
       return;
     }
 
-    const hints = detectInputHints(code);
+    const hints = detectInputHints(code, langSpec.id);
     let argsRaw = runOpts.overrideArgsRaw !== undefined ? runOpts.overrideArgsRaw : directives.argsRaw;
     let argsList = runOpts.overrideArgsList !== undefined ? runOpts.overrideArgsList : directives.argsList;
     let stdinLines = runOpts.overrideStdinLines !== undefined ? runOpts.overrideStdinLines : directives.stdinLines;
@@ -349,8 +379,13 @@ class PythonCodeBlockController {
     const outputFormat =
       runOpts.overrideOutputFormat !== undefined ? runOpts.overrideOutputFormat : directives.outputFormat;
 
-    // First-time prompt when script uses argparse / sys.argv and has no # @args directive yet
-    if (!runOpts.skipMissingArgsPrompt && hints.usesArgs && !directives.hasArgsDirective) {
+    // First-time prompt when Python script uses argparse / sys.argv and has no # @args directive yet
+    if (
+      langSpec.kind === "python" &&
+      !runOpts.skipMissingArgsPrompt &&
+      hints.usesArgs &&
+      !directives.hasArgsDirective
+    ) {
       const askRes = await openMissingArgsDialog({ i18n: this.i18n });
       if (!askRes || askRes.action !== "run") {
         return;
@@ -359,6 +394,7 @@ class PythonCodeBlockController {
       argsList = askRes.argsList;
       if (askRes.saveDirective) {
         code = upsertDirectivesInCode(code, {
+          commentPrefix: langSpec.commentPrefix || "#",
           updateArgs: true,
           argsRaw
         });
@@ -368,7 +404,16 @@ class PythonCodeBlockController {
 
     let engine;
     try {
-      engine = this.resolveExecutionEngine();
+      if (langSpec.kind === "python") {
+        engine = this.resolvePythonEngine();
+      } else if (langSpec.kind === "javascript") {
+        engine = await this.resolveJsEngine(langSpec);
+      } else {
+        if (!isLocalPythonAvailable()) {
+          throw new Error((this.i18n.desktopOnlyLanguage || "{lang} requires Desktop").replace("{lang}", langSpec.label));
+        }
+        engine = "local-generic";
+      }
     } catch (err) {
       showMessage(err && err.message ? err.message : String(err), 5000, "error");
       return;
@@ -376,7 +421,7 @@ class PythonCodeBlockController {
 
     const abortController = new AbortController();
     this.runningTasks.set(blockId, abortController);
-    this.updateButtonVisual(codeBlockEl, "running", this.i18n.running);
+    this.updateButtonVisual(codeBlockEl, "running", this.i18n.running, langSpec);
 
     const stdinToAppend = [];
     let outputFlushChain = Promise.resolve();
@@ -392,6 +437,7 @@ class PythonCodeBlockController {
         try {
           const partialResult = {
             engine: partial.engine || engine,
+            langLabel: langSpec.label,
             ok: true,
             running: true,
             stdout: partial.stdout || "",
@@ -417,13 +463,15 @@ class PythonCodeBlockController {
       const currentEl =
         document.querySelector('.protyle-wysiwyg .code-block[data-node-id="' + blockId + '"]') || codeBlockEl;
       if (phase === "loading") {
-        this.updateButtonVisual(currentEl, "running", this.i18n.loadingPyodide);
+        this.updateButtonVisual(currentEl, "running", this.i18n.loadingPyodide, langSpec);
       } else if (phase === "packages") {
-        this.updateButtonVisual(currentEl, "running", this.i18n.installingPackages);
+        this.updateButtonVisual(currentEl, "running", this.i18n.installingPackages, langSpec);
+      } else if (phase === "compiling") {
+        this.updateButtonVisual(currentEl, "running", this.i18n.compiling, langSpec);
       } else if (phase === "waiting_input") {
-        this.updateButtonVisual(currentEl, "running", this.i18n.waitingInput);
+        this.updateButtonVisual(currentEl, "running", this.i18n.waitingInput, langSpec);
       } else {
-        this.updateButtonVisual(currentEl, "running", this.i18n.running);
+        this.updateButtonVisual(currentEl, "running", this.i18n.running, langSpec);
       }
     };
 
@@ -440,9 +488,6 @@ class PythonCodeBlockController {
       return reply;
     };
 
-    // Route Pyodide to main-thread window.prompt only when script may call live input()
-    const allowLivePrompt = hints.usesInput;
-
     try {
       let result;
       if (engine === "local") {
@@ -455,7 +500,7 @@ class PythonCodeBlockController {
           hasStdinDirective,
           onInputRequest
         });
-      } else {
+      } else if (engine === "pyodide") {
         result = await runPyodide(code, this.config, {
           signal: abortController.signal,
           onStatus,
@@ -463,14 +508,39 @@ class PythonCodeBlockController {
           args: argsList,
           stdinLines,
           hasStdinDirective,
-          allowLivePrompt
+          allowLivePrompt: hints.usesInput
         });
+      } else if (engine === "js-worker") {
+        result = await runJsSandbox(code, this.config, {
+          signal: abortController.signal,
+          args: argsList,
+          stdinLines
+        });
+      } else {
+        result = await runGenericLocal(code, langSpec, this.config, {
+          signal: abortController.signal,
+          onStatus,
+          args: argsList,
+          stdinLines
+        });
+        // Fallback to built-in JS Worker sandbox if local node binary fails to spawn (e.g. ENOENT)
+        if (
+          langSpec.kind === "javascript" &&
+          !result.ok &&
+          /ENOENT|not found in PATH/i.test(result.stderr || "")
+        ) {
+          result = await runJsSandbox(code, this.config, {
+            signal: abortController.signal,
+            args: argsList,
+            stdinLines
+          });
+        }
       }
 
-      // Wait for any in-flight interactive partial flush so final result always wins
       await outputFlushChain;
       result.argsRaw = argsRaw;
       result.outputFormat = outputFormat;
+      result.langLabel = langSpec.label;
 
       const { uploaded, errors: uploadErrors } = await uploadPngAssets(result.images);
       const statusAttr = result.timedOut || result.aborted ? "stopped" : result.ok ? "ok" : "error";
@@ -483,7 +553,10 @@ class PythonCodeBlockController {
       if (stdinToAppend.length > 0) {
         let nextCode = code;
         for (const line of stdinToAppend) {
-          nextCode = upsertDirectivesInCode(nextCode, { appendStdinLine: line });
+          nextCode = upsertDirectivesInCode(nextCode, {
+            commentPrefix: langSpec.commentPrefix || "#",
+            appendStdinLine: line
+          });
         }
         await updateCodeBlockSource(blockId, latestEl, nextCode);
       }
@@ -501,7 +574,7 @@ class PythonCodeBlockController {
       this.runningTasks.delete(blockId);
       const latestEl =
         document.querySelector('.protyle-wysiwyg .code-block[data-node-id="' + blockId + '"]') || codeBlockEl;
-      this.updateButtonVisual(latestEl, "idle");
+      this.updateButtonVisual(latestEl, "idle", null, langSpec);
     }
   }
 
@@ -516,7 +589,7 @@ class PythonCodeBlockController {
     }
   }
 
-  findActivePythonCodeBlock(eventTarget) {
+  findActiveSupportedCodeBlock(eventTarget) {
     let node = eventTarget && eventTarget.nodeType === 1 ? eventTarget : null;
     let codeBlockEl = node && node.closest ? node.closest(".code-block") : null;
     if (!codeBlockEl) {
@@ -527,7 +600,7 @@ class PythonCodeBlockController {
       }
       codeBlockEl = anchor && anchor.closest ? anchor.closest(".code-block") : null;
     }
-    if (!codeBlockEl || !this.isPythonCodeBlock(codeBlockEl)) {
+    if (!codeBlockEl || !this.getCodeBlockLangSpec(codeBlockEl)) {
       return null;
     }
     return codeBlockEl;
@@ -538,7 +611,7 @@ class PythonCodeBlockController {
     if (ev.key !== "Enter") return;
     if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.shiftKey) return;
 
-    const codeBlockEl = this.findActivePythonCodeBlock(ev.target);
+    const codeBlockEl = this.findActiveSupportedCodeBlock(ev.target);
     if (!codeBlockEl) return;
 
     ev.preventDefault();
@@ -550,9 +623,9 @@ class PythonCodeBlockController {
   }
 
   runCodeBlockAtSelection() {
-    const codeBlockEl = this.findActivePythonCodeBlock(null);
+    const codeBlockEl = this.findActiveSupportedCodeBlock(null);
     if (!codeBlockEl) {
-      showMessage(this.i18n.notInPythonBlock, 2500, "info");
+      showMessage(this.i18n.notInSupportedBlock, 2500, "info");
       return;
     }
     this.handleRunOrStop(codeBlockEl);

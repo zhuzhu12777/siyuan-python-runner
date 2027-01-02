@@ -1,11 +1,12 @@
-// Parser & writer for top-of-block Python parameter directives (# @args / # @stdin)
-// plus lightweight static detection of argparse / sys.argv / input() / sys.stdin.
+// Parser & writer for top-of-block parameter directives (@args / @stdin / @output)
+// supporting multiple comment syntaxes (#, //, --, ::, ;) plus Python input hint detection.
 
-const ARGS_RE = /^\s*#\s*@args\b(?::[ \t]?|[ \t]+)?(.*)$/i;
-const STDIN_RE = /^\s*#\s*@stdin\b(?::[ \t]?|[ \t]+)?(.*)$/i;
-const OUTPUT_RE = /^\s*#\s*@output\b(?::[ \t]?|[ \t]+)?(.*)$/i;
+const ARGS_RE = /^\s*(?:#|\/\/|--|::|;)\s*@args\b(?::[ \t]?|[ \t]+)?(.*)$/i;
+const STDIN_RE = /^\s*(?:#|\/\/|--|::|;)\s*@stdin\b(?::[ \t]?|[ \t]+)?(.*)$/i;
+const OUTPUT_RE = /^\s*(?:#|\/\/|--|::|;)\s*@output\b(?::[ \t]?|[ \t]+)?(.*)$/i;
 const SHEBANG_RE = /^#!/;
 const ENCODING_RE = /^\s*#.*coding[:=]\s*[-\w.]+/i;
+const PHP_OPEN_RE = /^\s*<\?php\s*$/i;
 
 function splitShellArgs(raw) {
   const str = (raw || "").trim();
@@ -50,7 +51,6 @@ function splitShellArgs(raw) {
       continue;
     }
 
-    // Unquoted state
     if (/\s/.test(ch)) {
       if (hasToken) {
         args.push(cur);
@@ -98,12 +98,15 @@ function splitShellArgs(raw) {
 function scanHeaderSection(lines) {
   let idx = 0;
   const prelude = [];
-  // Preserve leading shebang and PEP-263 encoding header (within first 2 lines)
   if (idx < lines.length && SHEBANG_RE.test(lines[idx])) {
     prelude.push(lines[idx]);
     idx += 1;
   }
   if (idx < lines.length && ENCODING_RE.test(lines[idx])) {
+    prelude.push(lines[idx]);
+    idx += 1;
+  }
+  if (idx < lines.length && PHP_OPEN_RE.test(lines[idx])) {
     prelude.push(lines[idx]);
     idx += 1;
   }
@@ -116,7 +119,6 @@ function scanHeaderSection(lines) {
   let outputFormat = "";
   let directiveEndIdx = idx;
 
-  // Scan directives at top of file (allowing blank lines between directives)
   while (idx < lines.length) {
     const line = lines[idx];
     if (line.trim() === "") {
@@ -190,6 +192,7 @@ function parseDirectives(code) {
 
 function upsertDirectivesInCode(code, updates) {
   const opts = updates || {};
+  const prefix = (opts.commentPrefix || "#").trim();
   const normalized = (code || "").replace(/\r\n/g, "\n");
   const lines = normalized.split("\n");
   const header = scanHeaderSection(lines);
@@ -221,17 +224,16 @@ function upsertDirectivesInCode(code, updates) {
 
   const outHeader = header.prelude.slice();
   if (nextHasArgs) {
-    outHeader.push(nextArgsRaw ? "# @args: " + nextArgsRaw : "# @args:");
+    outHeader.push(nextArgsRaw ? prefix + " @args: " + nextArgsRaw : prefix + " @args:");
   }
   if (nextOutputFormat) {
-    outHeader.push("# @output: " + nextOutputFormat);
+    outHeader.push(prefix + " @output: " + nextOutputFormat);
   }
   for (const sLine of nextStdinLines) {
-    outHeader.push(sLine.length > 0 ? "# @stdin: " + sLine : "# @stdin:");
+    outHeader.push(sLine.length > 0 ? prefix + " @stdin: " + sLine : prefix + " @stdin:");
   }
 
   const bodyLines = lines.slice(header.directiveEndIdx);
-  // Trim extra leading blank lines only if we removed all directives
   while (bodyLines.length > 0 && bodyLines[0].trim() === "" && outHeader.length === 0) {
     bodyLines.shift();
   }
@@ -282,7 +284,10 @@ function stripPythonStringsAndComments(code) {
   return out.join("");
 }
 
-function detectInputHints(code) {
+function detectInputHints(code, langId) {
+  if (langId && langId !== "python") {
+    return { usesArgs: false, usesInput: false };
+  }
   const stripped = stripPythonStringsAndComments(code);
   return {
     usesArgs: /\bargparse\b|\bsys\.argv\b/.test(stripped),

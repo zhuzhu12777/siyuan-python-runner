@@ -16,7 +16,10 @@ const DEFAULT_CONFIG = {
   showMeta: true,
   hideInputEcho: false,
   capturePlots: true,
-  plotDpi: 150
+  plotDpi: 150,
+  enableMultiLang: true,
+  disabledLanguages: "",
+  customLanguages: "[]"
 };
 
 const SVG_PLAY =
@@ -58,6 +61,15 @@ function normalizeConfig(raw) {
   cfg.capturePlots = cfg.capturePlots !== false;
   const dpi = Number(cfg.plotDpi);
   cfg.plotDpi = Number.isFinite(dpi) ? Math.min(300, Math.max(72, Math.round(dpi))) : 150;
+  cfg.enableMultiLang = cfg.enableMultiLang !== false;
+  cfg.disabledLanguages = typeof cfg.disabledLanguages === "string" ? cfg.disabledLanguages.trim() : "";
+  if (typeof cfg.customLanguages === "string") {
+    cfg.customLanguages = cfg.customLanguages.trim() || "[]";
+  } else if (Array.isArray(cfg.customLanguages)) {
+    cfg.customLanguages = JSON.stringify(cfg.customLanguages, null, 2);
+  } else {
+    cfg.customLanguages = "[]";
+  }
   return cfg;
 }
 

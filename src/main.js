@@ -39,6 +39,9 @@ class SiyuanPythonRunnerPlugin extends Plugin {
   async updateConfig(nextConfig) {
     this.config = normalizeConfig(nextConfig);
     await this.saveData(CONFIG_FILE, this.config);
+    if (this.controller) {
+      this.controller.scanRoot(document);
+    }
   }
 
   onunload() {

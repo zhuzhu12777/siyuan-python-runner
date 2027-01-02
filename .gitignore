@@ -1,5 +1,6 @@
 dist/
 package.zip
+test_cases/
 __pycache__/
 *.pyc
 .DS_Store

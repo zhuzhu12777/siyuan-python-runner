@@ -1,6 +1,8 @@
 const { Setting, showMessage } = require("siyuan");
 const { normalizeConfig } = require("./constants");
+const { parseCustomLanguagesJson } = require("./languages");
 const { testLocalPython, clearCachedPython } = require("./engine_local");
+const { clearGenericCommandCache } = require("./engine_generic_local");
 
 function createPluginSetting(plugin) {
   const i18n = plugin.i18n;
@@ -8,6 +10,12 @@ function createPluginSetting(plugin) {
 
   const setting = new Setting({
     confirmCallback: async () => {
+      const customRaw = refs.customLanguages ? refs.customLanguages.value.trim() : "[]";
+      const customCheck = parseCustomLanguagesJson(customRaw);
+      if (!customCheck.ok) {
+        showMessage(i18n.settingsCustomLanguagesInvalid + customCheck.error, 5000, "error");
+        return;
+      }
       const next = normalizeConfig({
         engineMode: refs.engineMode.value,
         pythonPath: refs.pythonPath.value,
@@ -19,9 +27,13 @@ function createPluginSetting(plugin) {
         showMeta: refs.showMeta.checked,
         hideInputEcho: refs.hideInputEcho.checked,
         capturePlots: refs.capturePlots.checked,
-        plotDpi: Number(refs.plotDpi.value)
+        plotDpi: Number(refs.plotDpi.value),
+        enableMultiLang: refs.enableMultiLang.checked,
+        disabledLanguages: refs.disabledLanguages.value,
+        customLanguages: customRaw || "[]"
       });
       clearCachedPython();
+      clearGenericCommandCache();
       await plugin.updateConfig(next);
       showMessage(i18n.settingsSaved, 2500, "info");
     }
@@ -252,6 +264,50 @@ function createPluginSetting(plugin) {
     }
   });
 
+  // 10. Enable multi-language support
+  setting.addItem({
+    title: i18n.settingsEnableMultiLang,
+    description: i18n.settingsEnableMultiLangDesc,
+    createActionElement: () => {
+      const chk = document.createElement("input");
+      chk.type = "checkbox";
+      chk.className = "b3-switch fn__flex-center";
+      chk.checked = plugin.config.enableMultiLang !== false;
+      refs.enableMultiLang = chk;
+      return chk;
+    }
+  });
+
+  // 11. Disabled languages list
+  setting.addItem({
+    title: i18n.settingsDisabledLanguages,
+    description: i18n.settingsDisabledLanguagesDesc,
+    createActionElement: () => {
+      const input = document.createElement("input");
+      input.type = "text";
+      input.className = "b3-text-field fn__size200";
+      input.placeholder = "bash,batch";
+      input.value = plugin.config.disabledLanguages || "";
+      refs.disabledLanguages = input;
+      return input;
+    }
+  });
+
+  // 12. Custom language commands JSON
+  setting.addItem({
+    title: i18n.settingsCustomLanguages,
+    description: i18n.settingsCustomLanguagesDesc,
+    direction: "column",
+    createActionElement: () => {
+      const ta = document.createElement("textarea");
+      ta.className = "b3-text-field fn__block sy-py-dialog-textarea";
+      ta.placeholder = '[{"id":"verilog","label":"Verilog","aliases":["verilog","v"],"ext":".v","commentPrefix":"//","compile":"iverilog -o {out} {file}","run":"vvp {out}"}]';
+      ta.value = plugin.config.customLanguages || "[]";
+      refs.customLanguages = ta;
+      return ta;
+    }
+  });
+
   // Keep controls synced whenever settings dialog opens
   const originalOpen = setting.open.bind(setting);
   setting.open = (name) => {
@@ -266,6 +322,9 @@ function createPluginSetting(plugin) {
     if (refs.hideInputEcho) refs.hideInputEcho.checked = !!plugin.config.hideInputEcho;
     if (refs.capturePlots) refs.capturePlots.checked = !!plugin.config.capturePlots;
     if (refs.plotDpi) refs.plotDpi.value = String(plugin.config.plotDpi);
+    if (refs.enableMultiLang) refs.enableMultiLang.checked = plugin.config.enableMultiLang !== false;
+    if (refs.disabledLanguages) refs.disabledLanguages.value = plugin.config.disabledLanguages || "";
+    if (refs.customLanguages) refs.customLanguages.value = plugin.config.customLanguages || "[]";
     return originalOpen(name);
   };
 

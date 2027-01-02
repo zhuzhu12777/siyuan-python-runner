@@ -1,27 +1,25 @@
-# SiYuan Python Runner
+# Python & Code Runner (SiYuan Note Plugin)
 
-Run Python code blocks directly inside SiYuan Note with dual-engine execution, CLI arguments (`# @args:`), live `input()` prompts / `# @stdin:` support, persistent in-place output block updates, and automatic Matplotlib plot capture.
+Run **Python** and **15+ programming languages** directly inside SiYuan Note code blocks, with persistent in-place output blocks, CLI arguments, stdin / live Python `input()` dialogs, Matplotlib plot capture, and native Markdown stdout rendering.
 
 ## Features
 
-- **Dual Execution Engine**
-  - **Electron Desktop (Windows / macOS / Linux)**: Uses your local Python / Conda / venv interpreter via `child_process`.
-  - **Web / Docker**: Automatically falls back to **Pyodide (WebAssembly)** in a non-blocking Blob Web Worker (auto-loading `numpy`, `pandas`, `matplotlib`, `scipy`, etc.), seamlessly routing interactive `input()` scripts to main-thread `window.prompt`.
-- **CLI Arguments & Interactive `input()` (v1.1.0)**
-  - **Top-of-block comment directives**: Persist `# @args: ...` (shell-style quoting) and `# @stdin: ...` (one line per directive) as valid Python comments.
-  - **Auto-detect `argparse` / `sys.argv`**: Prompts once when no `# @args:` directive is present; blank confirmation writes `# @args:` to avoid repeated prompts.
-  - **Live `input()` popups**: Prompts on demand with the actual prompt text (Desktop dialog includes a live scrolling output preview plus **Send / EOF / Abort** actions and pauses timeout while waiting).
-  - **Toolbar Params button & Privacy toggle**: Edit `# @args:` / `# @stdin:` anytime from the code block toolbar; optionally enable **Hide Input Echo** in Settings.
-- **In-Place Persistent Output Blocks & Matplotlib Capture**
-  - Inserts a linked output block below the code block (`custom-py-output-for`) and updates it in place on re-run.
-  - Automatically intercepts `plt.show()` and open figures, uploading PNGs to SiYuan `assets/`.
-- **Keyboard Shortcut**
-  - Press `Ctrl + Enter` (`Cmd + Enter` on macOS) inside any Python code block to run or stop.
+- **Python Deep Support (Desktop + Web/Docker)**
+  - **Dual Engine**: Local Python (with custom Conda / venv path support) on Electron Desktop, automatic **Pyodide (WebAssembly)** fallback on Web/Docker with `loadPackagesFromImports` (`numpy`, `pandas`, `matplotlib`, `scipy`, etc.).
+  - **Automatic Matplotlib Capture**: Intercepts `plt.show()` and open figures, uploading PNGs to SiYuan `assets/`.
+  - **Live Interactive `input()`**: Native SiYuan Dialog with live output preview on Desktop (Send / EOF / Abort, timeout paused while typing) and `window.prompt` on Web.
+- **Multi-Language Runner & Custom Commands (v1.4.0)**
+  - **Cross-Platform (Desktop + Web/Docker)**: Python (Local / Pyodide) and JavaScript (Node.js on Desktop with automatic Blob Web Worker sandbox fallback on Web/Docker or when Node is absent).
+  - **Desktop Toolchains**: TypeScript (`tsx`/`ts-node`/`bun`/`deno`/`node`), Shell (`bash`/`sh`/`zsh`), PowerShell, Batch, C (`gcc`/`clang`), C++ (`g++`/`clang++`), Go (`go run`), Rust (`rustc`), Java (`java` single-file with auto `public class` detection), Ruby, PHP, Lua, Perl, and R.
+  - **Custom Language Templates**: Configure arbitrary local compilers/interpreters via JSON in Settings using `{file}`, `{dir}`, `{out}`, `{name}` placeholders.
+- **Unified Directives, Markdown Rendering & Shortcut**
+  - Supports `#`, `//`, `--`, `::` top-of-block directives (`@args:`, `@stdin:`, `@output: auto|markdown|code`).
+  - Native Markdown stdout rendering (`auto` / `markdown` / `code`) for rich headings, lists, and tables.
+  - Press `Ctrl + Enter` (`Cmd + Enter` on macOS) inside any supported code block to run or stop.
 
 ## Installation
 
-1. Copy all files from `dist/` (or extract `package.zip`) into `<YourWorkspace>/data/plugins/siyuan-python-runner/`.
-2. Restart or reload SiYuan Note, then enable **Python Runner** in **Settings → Marketplace → Downloaded → Plugins**.
+- Install from **SiYuan Marketplace → Plugins** (`siyuan-python-runner`), or copy `dist/` (or extract `package.zip`) into `<YourWorkspace>/data/plugins/siyuan-python-runner/`.
 
 ## Build & Test
 

@@ -15,7 +15,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 PACKAGE_ZIP = ROOT / "package.zip"
-I3C_DECODER = Path("/vol1/1000/AI/Gemini/mipi_i3c_hci/i3c_hci_desc_decoder.py")
+I3C_DECODER = (
+    ROOT / "test_cases" / "i3c_hci_desc_decoder.py"
+    if (ROOT / "test_cases" / "i3c_hci_desc_decoder.py").exists()
+    else Path("/vol1/1000/AI/Gemini/verilog/mipi_i3c_hci/i3c_hci_desc_decoder.py")
+)
 
 
 def extract_js_string_array_const(js_text: str, const_name: str) -> str:
@@ -185,7 +189,7 @@ def test_package_structure() -> str:
 
     manifest = json.loads((DIST / "plugin.json").read_text(encoding="utf-8"))
     assert manifest["name"] == "siyuan-python-runner"
-    assert manifest["version"] == "1.2.0"
+    assert manifest["version"] == "1.4.0"
     assert "docker" in manifest["backends"] and "windows" in manifest["backends"]
     assert "browser-desktop" in manifest["frontends"] and "desktop" in manifest["frontends"]
 
@@ -206,8 +210,9 @@ def test_package_structure() -> str:
     js_text = (DIST / "index.js").read_text(encoding="utf-8")
     check_js_delimiters_balanced(js_text)
     assert 'hostRequire("siyuan")' in js_text
-    assert '"./params"' in js_text and '"./dialogs"' in js_text
-    print("[PASS] Package structure, manifest (v1.1.0), i18n, PNG assets, and JS syntax check")
+    for mod in ('"./languages"', '"./params"', '"./dialogs"', '"./engine_js_worker"', '"./engine_generic_local"'):
+        assert mod in js_text, f"Missing bundled module {mod}"
+    print("[PASS] Package structure, manifest (v1.4.0), i18n, PNG assets, and JS syntax check")
     return js_text
 
 
